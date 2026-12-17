@@ -365,11 +365,31 @@ class MongoProductRepository(ProductRepository):
         Can be used to configure various DB elements, like collection sharding.
         """
         LOGGER.info("configure()")
-        self._client.admin.command(
-            "shardCollection",
-            f"{self._db_name}.{PRODUCT_COLLECTION_NAME}",
-            key={"_id": "hashed"},
-        )
+        # Vérifier que la connexion passe par mongos
+        info = self._client.admin.command("hello")
+        if info.get("msg") != "isdbgrid":
+            raise RuntimeError("Il faut se connecter au routeur mongos")
+
+        # Créer l'index pour le sharding
+        self._products.create_index([("_id", "hashed")])
+
+        # Nom complet de la collection
+        namespace = f"{self._db_name}.{PRODUCT_COLLECTION_NAME}"
+
+        # Vérifier si le sharding est déjà configuré
+        existing = self._client["config"]["collections"].find_one({
+            "_id": namespace,
+            "dropped": {"$ne": True}
+        })
+
+        if existing is None:
+            self._client.admin.command(
+                "shardCollection",
+                namespace,
+                key={"_id": "hashed"}
+            )
+            
+        LOGGER.info("Sharding configuré sur %s", namespace)
 
     def ensure_indexes(self) -> None:
         """Ensure backend indexes exist. Idempotent."""
