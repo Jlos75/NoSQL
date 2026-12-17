@@ -365,8 +365,11 @@ class MongoProductRepository(ProductRepository):
         Can be used to configure various DB elements, like collection sharding.
         """
         LOGGER.info("configure()")
-        # Not required immediately. Can be implemented later.
-        pass
+        self._client.admin.command(
+            "shardCollection",
+            f"{self._db_name}.{PRODUCT_COLLECTION_NAME}",
+            key={"_id": "hashed"},
+        )
 
     def ensure_indexes(self) -> None:
         """Ensure backend indexes exist. Idempotent."""
